@@ -1,5 +1,5 @@
-name: raga
-description: Personal music player
+name: rio_player
+description: Rio Player
 publish_to: none
 version: 1.0.0+1
 environment:

@@ -15,13 +15,13 @@ Future<void> main() async {
   handler = await AudioService.init(
     builder: PlayerHandler.new,
     config: const AudioServiceConfig(
-      androidNotificationChannelId: 'app.raga.audio',
+      androidNotificationChannelId: 'app.rio.player.audio',
       androidNotificationChannelName: 'Playback',
       androidNotificationOngoing: true,
     ),
   );
   runApp(MaterialApp(
-    title: 'Raga',
+    title: 'Rio Player',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
       brightness: Brightness.dark,
