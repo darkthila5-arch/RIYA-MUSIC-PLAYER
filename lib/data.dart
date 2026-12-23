@@ -46,6 +46,7 @@ Future<File> audioFile(String id) async {
 /// YouTube often answers 403 to audio-only links.
 Stream<StreamInfo> candidates(String id) async* {
   for (final clients in [
+    [YoutubeApiClient.visionOs],
     null,
     [YoutubeApiClient.androidVr],
     [YoutubeApiClient.ios],
@@ -62,7 +63,15 @@ Stream<StreamInfo> candidates(String id) async* {
   }
 }
 
-Future<File> fetch(String id) async {
+final _jobs = <String, Future<File>>{};
+
+/// One download per song at a time.
+Future<File> fetch(String id) =>
+    _jobs[id] ??= _download(id).whenComplete(() {
+      _jobs.remove(id);
+    });
+
+Future<File> _download(String id) async {
   final file = await audioFile(id);
   if (await file.exists()) return file;
   final part = File('${file.path}.part');
@@ -71,7 +80,7 @@ Future<File> fetch(String id) async {
     try {
       await sink.addStream(yt.videos.streams.get(info));
       await sink.close();
-      return part.rename(file.path);
+      return await part.rename(file.path);
     } catch (_) {
       await sink.close();
       if (await part.exists()) await part.delete();

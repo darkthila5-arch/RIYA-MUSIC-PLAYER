@@ -67,7 +67,13 @@ class PlayerHandler extends BaseAudioHandler with SeekHandler {
             last = e;
           }
         }
-        if (!ready) throw last;
+        if (!ready) {
+          // Links refused: download through the library, then play the file.
+          debugPrint('Direct play failed: $last');
+          final file = await fetch(s.id);
+          if (request != _request) return;
+          await player.setFilePath(file.path);
+        }
       }
       if (request == _request) player.play();
     } catch (e) {
@@ -76,7 +82,12 @@ class PlayerHandler extends BaseAudioHandler with SeekHandler {
   }
 
   @override
-  Future<void> play() => player.play();
+  Future<void> play() async {
+    if (player.processingState == ProcessingState.completed) {
+      await player.seek(Duration.zero);
+    }
+    await player.play();
+  }
   @override
   Future<void> pause() => player.pause();
   @override
