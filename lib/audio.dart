@@ -55,16 +55,19 @@ class PlayerHandler extends BaseAudioHandler with SeekHandler {
         if (request != _request) return;
         await player.setFilePath(local.path);
       } else {
-        try {
-          final info = await streamInfo(s.id);
+        Object last = 'no stream found';
+        var ready = false;
+        await for (final info in candidates(s.id)) {
           if (request != _request) return;
-          await player.setUrl(info.url.toString());
-        } catch (_) {
-          // Direct URL refused (often 403): fetch to cache, then play.
-          final file = await fetch(s.id, temp: true);
-          if (request != _request) return;
-          await player.setFilePath(file.path);
+          try {
+            await player.setUrl(info.url.toString());
+            ready = true;
+            break;
+          } catch (e) {
+            last = e;
+          }
         }
+        if (!ready) throw last;
       }
       if (request == _request) player.play();
     } catch (e) {

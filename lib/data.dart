@@ -37,31 +37,45 @@ void toggleLike(Song s) => has('liked', s)
 List<String> playlists() =>
     box.keys.cast<String>().where((k) => k.startsWith('pl:')).toList();
 
-Future<File> audioFile(String id, {bool temp = false}) async {
-  final dir = temp
-      ? await getTemporaryDirectory()
-      : await getApplicationDocumentsDirectory();
+Future<File> audioFile(String id) async {
+  final dir = await getApplicationDocumentsDirectory();
   return File('${dir.path}/$id.audio');
 }
 
-Future<AudioOnlyStreamInfo> streamInfo(String id) async {
-  final m = await yt.videos.streams.getManifest(id);
-  final mp4 = m.audioOnly.where((a) => a.container.name == 'mp4');
-  return (mp4.isNotEmpty ? mp4 : m.audioOnly).withHighestBitrate();
+/// Stream options to try in order. Muxed (360p) goes first, because
+/// YouTube often answers 403 to audio-only links.
+Stream<StreamInfo> candidates(String id) async* {
+  for (final clients in [
+    null,
+    [YoutubeApiClient.androidVr],
+    [YoutubeApiClient.ios],
+  ]) {
+    StreamManifest m;
+    try {
+      m = await yt.videos.streams.getManifest(id, ytClients: clients);
+    } catch (_) {
+      continue;
+    }
+    if (m.muxed.isNotEmpty) yield m.muxed.withHighestBitrate();
+    final mp4 = m.audioOnly.where((a) => a.container.name == 'mp4');
+    if (mp4.isNotEmpty) yield mp4.withHighestBitrate();
+  }
 }
 
-Future<File> fetch(String id, {bool temp = false}) async {
-  final file = await audioFile(id, temp: temp);
+Future<File> fetch(String id) async {
+  final file = await audioFile(id);
   if (await file.exists()) return file;
   final part = File('${file.path}.part');
-  final sink = part.openWrite();
-  try {
-    await sink.addStream(yt.videos.streams.get(await streamInfo(id)));
-    await sink.close();
-  } catch (_) {
-    await sink.close();
-    if (await part.exists()) await part.delete();
-    rethrow;
+  await for (final info in candidates(id)) {
+    final sink = part.openWrite();
+    try {
+      await sink.addStream(yt.videos.streams.get(info));
+      await sink.close();
+      return part.rename(file.path);
+    } catch (_) {
+      await sink.close();
+      if (await part.exists()) await part.delete();
+    }
   }
-  return part.rename(file.path);
+  throw Exception('Download failed');
 }

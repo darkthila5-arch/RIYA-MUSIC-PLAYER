@@ -38,7 +38,11 @@ class MiniPlayer extends StatelessWidget {
                   leading: art(s, 44),
                   title: Text(s.title,
                       maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(s.artist, maxLines: 1),
+                  subtitle: ValueListenableBuilder<String?>(
+                    valueListenable: handler.error,
+                    builder: (_, error, __) => Text(error ?? s.artist,
+                        maxLines: 2, overflow: TextOverflow.ellipsis),
+                  ),
                   trailing: playButton(34),
                   onTap: () => Navigator.push(context,
                       MaterialPageRoute(builder: (_) => const PlayerScreen())),
