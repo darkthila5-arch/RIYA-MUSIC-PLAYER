@@ -1,0 +1,70 @@
+name: Build APK
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Create Android project
+        run: |
+          flutter create --platforms=android --org com.rio --project-name rio_player .
+          rm -rf test
+
+      - name: Configure Android for background audio
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          p = pathlib.Path('android/app/src/main/AndroidManifest.xml')
+          s = p.read_text()
+          s = s.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ', 1)
+          perms = ''.join(
+              f'<uses-permission android:name="android.permission.{n}"/>\n    '
+              for n in ['INTERNET', 'WAKE_LOCK', 'FOREGROUND_SERVICE',
+                        'FOREGROUND_SERVICE_MEDIA_PLAYBACK'])
+          s = s.replace('<application', perms + '<application', 1)
+          s = re.sub(r'android:label="[^"]*"', 'android:label="Rio Player"', s, count=1)
+          service = '''
+              <service android:name="com.ryanheise.audioservice.AudioService"
+                  android:foregroundServiceType="mediaPlayback"
+                  android:exported="true" tools:ignore="Instantiatable">
+                <intent-filter><action android:name="android.media.browse.MediaBrowserService"/></intent-filter>
+              </service>
+              <receiver android:name="com.ryanheise.audioservice.MediaButtonReceiver"
+                  android:exported="true" tools:ignore="Instantiatable">
+                <intent-filter><action android:name="android.intent.action.MEDIA_BUTTON"/></intent-filter>
+              </receiver>
+          '''
+          s = s.replace('</application>', service + '</application>')
+          p.write_text(s)
+
+          a = next(pathlib.Path('android/app/src/main').rglob('MainActivity.kt'))
+          package = a.read_text().splitlines()[0]
+          a.write_text(package + '\n\nimport com.ryanheise.audioservice.AudioServiceActivity\n\n'
+                       'class MainActivity : AudioServiceActivity()\n')
+
+          # keep notification icons in release builds
+          k = pathlib.Path('android/app/src/main/res/raw/keep.xml')
+          k.parent.mkdir(parents=True, exist_ok=True)
+          k.write_text('<resources xmlns:tools="http://schemas.android.com/tools" '
+                       'tools:keep="@drawable/*" />\n')
+          PY
+
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - run: cp build/app/outputs/flutter-apk/app-release.apk RioPlayer.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RioPlayer-apk
+          path: RioPlayer.apk
