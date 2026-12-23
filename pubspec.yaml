@@ -1,0 +1,17 @@
+name: raga
+description: Personal music player
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: ">=3.6.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  youtube_explode_dart: ^3.1.0
+  just_audio: ^0.10.5
+  audio_service: ^0.18.18
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+  path_provider: ^2.1.5
+flutter:
+  uses-material-design: true

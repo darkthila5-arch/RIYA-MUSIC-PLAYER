@@ -1,0 +1,212 @@
+import 'dart:ui';
+import 'package:flutter/material.dart';
+import 'package:just_audio/just_audio.dart';
+import 'audio.dart';
+import 'data.dart';
+import 'main.dart';
+import 'screens.dart';
+
+Widget playButton(double size) => StreamBuilder<PlayerState>(
+      stream: handler.player.playerStateStream,
+      builder: (_, snap) {
+        final state = snap.data?.processingState;
+        if (state == ProcessingState.loading ||
+            state == ProcessingState.buffering) {
+          return SizedBox.square(
+              dimension: size, child: const CircularProgressIndicator());
+        }
+        final playing = snap.data?.playing ?? false;
+        return IconButton(
+          iconSize: size,
+          icon: Icon(playing ? Icons.pause_circle : Icons.play_circle),
+          onPressed: playing ? handler.pause : handler.play,
+        );
+      },
+    );
+
+class MiniPlayer extends StatelessWidget {
+  const MiniPlayer({super.key});
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<Song?>(
+        valueListenable: handler.current,
+        builder: (_, s, __) => s == null
+            ? const SizedBox.shrink()
+            : Material(
+                color: const Color(0xFF1B1B1D),
+                child: ListTile(
+                  leading: art(s, 44),
+                  title: Text(s.title,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(s.artist, maxLines: 1),
+                  trailing: playButton(34),
+                  onTap: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const PlayerScreen())),
+                ),
+              ),
+      );
+}
+
+class PlayerScreen extends StatefulWidget {
+  const PlayerScreen({super.key});
+  @override
+  State<PlayerScreen> createState() => _PlayerState();
+}
+
+class _PlayerState extends State<PlayerScreen> {
+  bool downloading = false;
+  double? drag;
+
+  void toast(String t) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+    }
+  }
+
+  Future<void> download(Song s) async {
+    setState(() => downloading = true);
+    try {
+      await fetch(s.id);
+      addTo('downloads', s);
+      toast('Downloaded');
+    } catch (_) {
+      toast('Download failed');
+    }
+    if (mounted) setState(() => downloading = false);
+  }
+
+  Future<void> addToPlaylist(Song s) async {
+    final input = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (c) => SimpleDialog(title: const Text('Add to playlist'), children: [
+        for (final k in playlists())
+          SimpleDialogOption(
+              onPressed: () => Navigator.pop(c, k.substring(3)),
+              child: Text(k.substring(3))),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: TextField(
+            controller: input,
+            decoration:
+                const InputDecoration(hintText: 'New playlist, then Enter'),
+            onSubmitted: (v) => Navigator.pop(c, v.trim()),
+          ),
+        ),
+      ]),
+    );
+    if (name == null || name.isEmpty) return;
+    addTo('pl:$name', s);
+    toast('Added to $name');
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([
+          handler.current,
+          handler.error,
+          handler.shuffle,
+          handler.repeat
+        ]),
+        builder: (_, __) {
+          final s = handler.current.value!;
+          final repeat = handler.repeat.value;
+          return Scaffold(
+            body: Stack(fit: StackFit.expand, children: [
+              Image.network(s.thumb,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const ColoredBox(color: bg)),
+              BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 40, sigmaY: 40),
+                child: ColoredBox(color: bg.withValues(alpha: 0.65)),
+              ),
+              SafeArea(
+                child: ListView(padding: const EdgeInsets.all(24), children: [
+                  const Align(
+                      alignment: Alignment.centerLeft, child: CloseButton()),
+                  const SizedBox(height: 16),
+                  Center(child: art(s, MediaQuery.sizeOf(context).width * 0.8)),
+                  const SizedBox(height: 24),
+                  Text(s.title,
+                      maxLines: 2,
+                      style: const TextStyle(
+                          fontSize: 20, fontWeight: FontWeight.bold)),
+                  Text(s.artist),
+                  if (handler.error.value != null)
+                    Text(handler.error.value!,
+                        maxLines: 3, style: const TextStyle(color: accent)),
+                  Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                    ValueListenableBuilder(
+                      valueListenable: box.listenable(keys: ['liked']),
+                      builder: (_, __, ___) => IconButton(
+                          icon: Icon(has('liked', s)
+                              ? Icons.favorite
+                              : Icons.favorite_border),
+                          onPressed: () => toggleLike(s)),
+                    ),
+                    IconButton(
+                        icon: const Icon(Icons.playlist_add),
+                        onPressed: () => addToPlaylist(s)),
+                    IconButton(
+                        icon: Icon(downloading
+                            ? Icons.hourglass_top
+                            : Icons.download),
+                        onPressed: downloading ? null : () => download(s)),
+                  ]),
+                  StreamBuilder<Duration>(
+                    stream: handler.player.positionStream,
+                    builder: (_, snap) {
+                      final total = handler.player.duration?.inSeconds ??
+                          s.seconds;
+                      final max = total > 0 ? total.toDouble() : 1.0;
+                      final pos = (drag ?? (snap.data?.inSeconds ?? 0).toDouble())
+                          .clamp(0.0, max);
+                      return Column(children: [
+                        Slider(
+                          value: pos,
+                          max: max,
+                          onChanged: (v) => setState(() => drag = v),
+                          onChangeEnd: (v) {
+                            handler.seek(Duration(seconds: v.toInt()));
+                            drag = null;
+                          },
+                        ),
+                        Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(time(pos.toInt())),
+                              Text(time(total)),
+                            ]),
+                      ]);
+                    },
+                  ),
+                  Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        IconButton(
+                            icon: Icon(Icons.shuffle,
+                                color: handler.shuffle.value ? accent : null),
+                            onPressed: () => handler.shuffle.value =
+                                !handler.shuffle.value),
+                        IconButton(
+                            iconSize: 40,
+                            icon: const Icon(Icons.skip_previous),
+                            onPressed: handler.skipToPrevious),
+                        playButton(72),
+                        IconButton(
+                            iconSize: 40,
+                            icon: const Icon(Icons.skip_next),
+                            onPressed: handler.skipToNext),
+                        IconButton(
+                            icon: Icon(
+                                repeat == 2 ? Icons.repeat_one : Icons.repeat,
+                                color: repeat > 0 ? accent : null),
+                            onPressed: () =>
+                                handler.repeat.value = (repeat + 1) % 3),
+                      ]),
+                ]),
+              ),
+            ]),
+          );
+        },
+      );
+}
