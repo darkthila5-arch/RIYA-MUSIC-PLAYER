@@ -6,6 +6,7 @@ import 'audio.dart';
 import 'data.dart';
 import 'main.dart';
 import 'screens.dart';
+import 'visualizer.dart';
 
 Widget playButton(double size) => StreamBuilder<PlayerState>(
       stream: handler.player.playerStateStream,
@@ -117,20 +118,27 @@ class _PlayerState extends State<PlayerScreen> {
           final repeat = handler.repeat.value;
           return Scaffold(
             body: Stack(fit: StackFit.expand, children: [
-              Image.network(s.thumb,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const ColoredBox(color: bg)),
-              BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 40, sigmaY: 40),
-                child: ColoredBox(color: bg.withValues(alpha: 0.65)),
+              // Blurred once and cached, instead of blurring every frame.
+              RepaintBoundary(
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+                  child: Image.network(s.thumb,
+                      fit: BoxFit.cover,
+                      cacheWidth: 120,
+                      errorBuilder: (_, __, ___) =>
+                          const ColoredBox(color: bg)),
+                ),
               ),
+              ColoredBox(color: bg.withValues(alpha: 0.65)),
               SafeArea(
                 child: ListView(padding: const EdgeInsets.all(24), children: [
                   const Align(
                       alignment: Alignment.centerLeft, child: CloseButton()),
                   const SizedBox(height: 16),
                   Center(child: art(s, MediaQuery.sizeOf(context).width * 0.8)),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
+                  const Visualizer(),
+                  const SizedBox(height: 8),
                   Text(s.title,
                       maxLines: 2,
                       style: const TextStyle(

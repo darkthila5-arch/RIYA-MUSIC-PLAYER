@@ -42,8 +42,7 @@ Future<File> audioFile(String id) async {
   return File('${dir.path}/$id.audio');
 }
 
-/// Stream options to try in order. Muxed (360p) goes first, because
-/// YouTube often answers 403 to audio-only links.
+/// Stream options to try in order: audio-only first, muxed as a fallback.
 Stream<StreamInfo> candidates(String id) async* {
   for (final clients in [
     [YoutubeApiClient.visionOs],
@@ -57,9 +56,9 @@ Stream<StreamInfo> candidates(String id) async* {
     } catch (_) {
       continue;
     }
-    if (m.muxed.isNotEmpty) yield m.muxed.withHighestBitrate();
     final mp4 = m.audioOnly.where((a) => a.container.name == 'mp4');
     if (mp4.isNotEmpty) yield mp4.withHighestBitrate();
+    if (m.muxed.isNotEmpty) yield m.muxed.withHighestBitrate();
   }
 }
 

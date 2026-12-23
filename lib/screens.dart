@@ -8,7 +8,9 @@ String time(int s) => '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 
 Widget art(Song s, double size) => ClipRRect(
       borderRadius: BorderRadius.circular(10),
-      child: Image.network(s.thumb,
+      child: Image.network('https://i.ytimg.com/vi/${s.id}/mqdefault.jpg',
+          cacheHeight: (size * 3).round(),
+          gaplessPlayback: true,
           width: size,
           height: size,
           fit: BoxFit.cover,
@@ -26,9 +28,9 @@ Widget tile(List<Song> list, int i) {
   );
 }
 
-const sections = {
+final sections = {
   'Trending Now': 'Sri Lanka trending songs',
-  'New Releases': 'New Sinhala Songs 2026',
+  'New Releases': 'New Sinhala Songs ${DateTime.now().year}',
   'Top Hits': 'Top Hits Sinhala',
   'Charts': 'Sri Lanka music charts',
   'Sinhala Rap': 'Sinhala Rap songs',
