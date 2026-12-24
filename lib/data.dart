@@ -57,7 +57,12 @@ Stream<StreamInfo> candidates(String id) async* {
       continue;
     }
     final mp4 = m.audioOnly.where((a) => a.container.name == 'mp4');
-    if (mp4.isNotEmpty) yield mp4.withHighestBitrate();
+    if (mp4.isNotEmpty) {
+      yield box.get('saver', defaultValue: false) == true
+          ? mp4.reduce((a, b) =>
+              a.bitrate.bitsPerSecond < b.bitrate.bitsPerSecond ? a : b)
+          : mp4.withHighestBitrate();
+    }
     if (m.muxed.isNotEmpty) yield m.muxed.withHighestBitrate();
   }
 }

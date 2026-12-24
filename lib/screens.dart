@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'audio.dart';
 import 'data.dart';
+import 'extras.dart';
 
 String time(int s) => '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 
@@ -22,14 +23,16 @@ Widget art(Song s, double size) {
       child: size >= 150 ? img('maxresdefault', small) : small());
 }
 
-Widget tile(List<Song> list, int i) {
+Widget tile(List<Song> list, int i, [String? key]) {
   final s = list[i];
-  return ListTile(
+  return Builder(
+      builder: (context) => ListTile(
+    onLongPress: () => songMenu(context, s, key),
     leading: art(s, 52),
     title: Text(s.title, maxLines: 1, overflow: TextOverflow.ellipsis),
     subtitle: Text('${s.artist}  ${time(s.seconds)}', maxLines: 1),
     onTap: () => handler.playList(list, i),
-  );
+  ));
 }
 
 final sections = {
@@ -179,6 +182,23 @@ class _SearchState extends State<SearchScreen> {
   bool loading = false;
   String message = 'Search songs or artists';
   int request = 0;
+  final input = TextEditingController();
+  List<String> hints = [];
+
+  List<String> get history => (box.get('searches', defaultValue: []) as List)
+      .cast<String>();
+
+  void pick(String q) {
+    input.text = q;
+    remember(q);
+    changed(q);
+    FocusScope.of(context).unfocus();
+  }
+
+  void remember(String q) {
+    if (q.trim().isEmpty) return;
+    box.put('searches', [q, ...history.where((x) => x != q)].take(10).toList());
+  }
 
   void changed(String q) {
     timer?.cancel();
@@ -191,6 +211,11 @@ class _SearchState extends State<SearchScreen> {
         });
       }
       setState(() => loading = true);
+      yt.search.getQuerySuggestions(q).then((h) {
+        if (mounted && id == request) {
+          setState(() => hints = h.take(8).toList());
+        }
+      }).catchError((_) {});
       var found = <Song>[];
       var note = 'No results';
       try {
@@ -210,6 +235,7 @@ class _SearchState extends State<SearchScreen> {
   @override
   void dispose() {
     timer?.cancel();
+    input.dispose();
     super.dispose();
   }
 
@@ -218,7 +244,9 @@ class _SearchState extends State<SearchScreen> {
         Padding(
           padding: const EdgeInsets.all(12),
           child: TextField(
+            controller: input,
             onChanged: changed,
+            onSubmitted: remember,
             decoration: InputDecoration(
               prefixIcon: const Icon(Icons.search),
               hintText: 'Search',
@@ -227,6 +255,20 @@ class _SearchState extends State<SearchScreen> {
                   OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             ),
           ),
+        ),
+        SizedBox(
+          height: 44,
+          child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              children: [
+                for (final h in input.text.isEmpty ? history : hints)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: ActionChip(
+                        label: Text(h), onPressed: () => pick(h)),
+                  ),
+              ]),
         ),
         if (loading) const LinearProgressIndicator(),
         Expanded(
@@ -245,15 +287,35 @@ class LibraryScreen extends StatelessWidget {
   Widget folder(String title, String key) {
     final list = songs(key);
     return ExpansionTile(
+      leading: key.startsWith('pl:')
+          ? IconButton(
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () => box.delete(key))
+          : null,
       title: Text('$title (${list.length})'),
-      children: [for (var i = 0; i < list.length; i++) tile(list, i)],
+      children: [for (var i = 0; i < list.length; i++) tile(list, i, key)],
     );
   }
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
         valueListenable: box.listenable(),
-        builder: (_, __, ___) => ListView(children: [
+        builder: (context, __, ___) => ListView(children: [
+          Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
+            ActionChip(
+                label: const Text('Import playlist'),
+                onPressed: () => importPlaylist(context)),
+            ActionChip(
+                label: const Text('Backup'),
+                onPressed: () => backup(context)),
+            ActionChip(
+                label: const Text('Restore'),
+                onPressed: () => restore(context)),
+            FilterChip(
+                label: const Text('Data saver'),
+                selected: box.get('saver', defaultValue: false) == true,
+                onSelected: (v) => box.put('saver', v)),
+          ]),
           folder('Liked songs', 'liked'),
           folder('Recently played', 'recent'),
           folder('Downloads', 'downloads'),

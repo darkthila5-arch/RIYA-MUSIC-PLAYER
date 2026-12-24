@@ -41,9 +41,33 @@ class PlayerHandler extends BaseAudioHandler with SeekHandler {
       } else if (shuffle.value || repeat.value == 1 || _i < _queue.length - 1) {
         skipToNext();
       } else {
-        pause();
+        _radio();
       }
     });
+  }
+
+  /// Auto play: add more songs by the same artist when the list ends.
+  Future<void> _radio() async {
+    final request = _request;
+    try {
+      final s = _queue[_i];
+      final have = _queue.map((x) => x.id).toSet();
+      var more = (await search('${s.artist} songs'))
+          .where((x) => !have.contains(x.id))
+          .toList();
+      if (more.isEmpty) {
+        more = (await search('Sinhala songs'))
+            .where((x) => !have.contains(x.id))
+            .toList();
+      }
+      if (request != _request) return;
+      if (more.isEmpty) return pause();
+      _queue.addAll(more.take(15));
+      _i++;
+      await _load();
+    } catch (_) {
+      await pause();
+    }
   }
 
   List<Song> get upNext => _queue;

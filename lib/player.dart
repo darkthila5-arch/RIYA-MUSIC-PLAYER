@@ -4,6 +4,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:just_audio/just_audio.dart';
 import 'audio.dart';
 import 'data.dart';
+import 'extras.dart';
 import 'main.dart';
 import 'screens.dart';
 import 'visualizer.dart';
@@ -33,7 +34,13 @@ class MiniPlayer extends StatelessWidget {
         valueListenable: handler.current,
         builder: (_, s, __) => s == null
             ? const SizedBox.shrink()
-            : Material(
+            : GestureDetector(
+                onHorizontalDragEnd: (d) {
+                  final v = d.primaryVelocity ?? 0;
+                  if (v < -200) handler.skipToNext();
+                  if (v > 200) handler.skipToPrevious();
+                },
+                child: Material(
                 color: const Color(0xFF1B1B1D),
                 child: ListTile(
                   leading: art(s, 44),
@@ -48,7 +55,7 @@ class MiniPlayer extends StatelessWidget {
                   onTap: () => Navigator.push(context,
                       MaterialPageRoute(builder: (_) => const PlayerScreen())),
                 ),
-              ),
+              )),
       );
 }
 
@@ -236,9 +243,29 @@ class _PlayerState extends State<PlayerScreen> {
                     IconButton(
                         icon: const Icon(Icons.equalizer),
                         onPressed: equalizerSheet),
-                    IconButton(
-                        icon: const Icon(Icons.queue_music),
-                        onPressed: queueSheet),
+                    PopupMenuButton<String>(
+                      onSelected: (v) {
+                        if (v == 'queue') queueSheet();
+                        if (v == 'lyrics') lyricsSheet(context, s);
+                        if (v == 'artist') openArtist(context, s.artist);
+                        if (v == 'share') share(context, s);
+                        final speed = double.tryParse(v);
+                        if (speed != null) handler.player.setSpeed(speed);
+                      },
+                      itemBuilder: (_) => [
+                        for (final e in {
+                          'queue': 'Up next',
+                          'lyrics': 'Lyrics',
+                          'artist': 'Artist songs',
+                          'share': 'Share (copy link)',
+                          '0.75': 'Speed 0.75x',
+                          '1.0': 'Speed 1x',
+                          '1.25': 'Speed 1.25x',
+                          '1.5': 'Speed 1.5x',
+                        }.entries)
+                          PopupMenuItem(value: e.key, child: Text(e.value))
+                      ],
+                    ),
                     PopupMenuButton<int>(
                       icon: const Icon(Icons.bedtime_outlined),
                       onSelected: (m) {
