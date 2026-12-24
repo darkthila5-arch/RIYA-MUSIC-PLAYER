@@ -32,7 +32,8 @@ jobs:
           perms = ''.join(
               f'<uses-permission android:name="android.permission.{n}"/>\n    '
               for n in ['INTERNET', 'WAKE_LOCK', 'FOREGROUND_SERVICE',
-                        'FOREGROUND_SERVICE_MEDIA_PLAYBACK'])
+                        'FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+                        'RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS'])
           s = s.replace('<application', perms + '<application', 1)
           s = re.sub(r'android:label="[^"]*"', 'android:label="Rio Player"', s, count=1)
           service = '''
@@ -51,8 +52,7 @@ jobs:
 
           a = next(pathlib.Path('android/app/src/main').rglob('MainActivity.kt'))
           package = a.read_text().splitlines()[0]
-          a.write_text(package + '\n\nimport com.ryanheise.audioservice.AudioServiceActivity\n\n'
-                       'class MainActivity : AudioServiceActivity()\n')
+          a.write_text(package + '\n' + pathlib.Path('native/MainActivity.kt').read_text())
 
           # keep notification icons in release builds
           k = pathlib.Path('android/app/src/main/res/raw/keep.xml')
