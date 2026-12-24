@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
@@ -5,10 +6,12 @@ import 'package:just_audio/just_audio.dart';
 import 'data.dart';
 
 late PlayerHandler handler;
+final equalizer = AndroidEqualizer();
 
 class PlayerHandler extends BaseAudioHandler with SeekHandler {
   // Start after 1s of audio, then keep buffering far ahead to avoid stalls.
   final player = AudioPlayer(
+    audioPipeline: AudioPipeline(androidAudioEffects: [equalizer]),
     audioLoadConfiguration: AudioLoadConfiguration(
       androidLoadControl: AndroidLoadControl(
         minBufferDuration: Duration(seconds: 60),
@@ -41,6 +44,19 @@ class PlayerHandler extends BaseAudioHandler with SeekHandler {
         pause();
       }
     });
+  }
+
+  List<Song> get upNext => _queue;
+  int get index => _i;
+  Future<void> jump(int i) {
+    _i = i;
+    return _load();
+  }
+
+  Timer? _sleep;
+  void sleepAfter(int minutes) {
+    _sleep?.cancel();
+    if (minutes > 0) _sleep = Timer(Duration(minutes: minutes), pause);
   }
 
   Future<void> playList(List<Song> list, int i) {

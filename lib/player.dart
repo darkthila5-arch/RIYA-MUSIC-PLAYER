@@ -105,6 +105,83 @@ class _PlayerState extends State<PlayerScreen> {
     toast('Added to $name');
   }
 
+  void equalizerSheet() => showModalBottomSheet(
+        context: context,
+        builder: (_) => FutureBuilder(
+          future: equalizer.parameters,
+          builder: (_, snap) {
+            final p = snap.data;
+            if (p == null) {
+              return const SizedBox(
+                  height: 200,
+                  child: Center(child: CircularProgressIndicator()));
+            }
+            return StatefulBuilder(builder: (_, update) {
+              void preset(List<double> g) {
+                equalizer.setEnabled(true);
+                for (var i = 0; i < p.bands.length; i++) {
+                  final x = g[(i * g.length) ~/ p.bands.length];
+                  p.bands[i].setGain(x.clamp(p.minDecibels, p.maxDecibels));
+                }
+                update(() {});
+              }
+
+              return SafeArea(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const SizedBox(height: 12),
+                  Wrap(spacing: 8, children: [
+                    for (final e in <String, List<double>>{
+                      'Flat': [0, 0, 0, 0, 0],
+                      'Bass': [8, 5, 0, 0, 0],
+                      'Vocal': [-2, 0, 5, 3, 0],
+                      'Treble': [0, 0, 0, 4, 7],
+                    }.entries)
+                      ActionChip(
+                          label: Text(e.key),
+                          onPressed: () => preset(e.value)),
+                  ]),
+                  for (final band in p.bands)
+                    Row(children: [
+                      SizedBox(
+                          width: 70,
+                          child: Text('  ${band.centerFrequency.round()} Hz')),
+                      Expanded(
+                        child: Slider(
+                          min: p.minDecibels,
+                          max: p.maxDecibels,
+                          value:
+                              band.gain.clamp(p.minDecibels, p.maxDecibels),
+                          onChanged: (v) {
+                            equalizer.setEnabled(true);
+                            band.setGain(v);
+                            update(() {});
+                          },
+                        ),
+                      ),
+                    ]),
+                ]),
+              );
+            });
+          },
+        ),
+      );
+
+  void queueSheet() => showModalBottomSheet(
+        context: context,
+        builder: (c) => ListView.builder(
+          itemCount: handler.upNext.length,
+          itemBuilder: (_, i) => ListTile(
+            leading: art(handler.upNext[i], 44),
+            title: Text(handler.upNext[i].title, maxLines: 1),
+            selected: i == handler.index,
+            onTap: () {
+              Navigator.pop(c);
+              handler.jump(i);
+            },
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: Listenable.merge([
@@ -155,6 +232,24 @@ class _PlayerState extends State<PlayerScreen> {
                               ? Icons.favorite
                               : Icons.favorite_border),
                           onPressed: () => toggleLike(s)),
+                    ),
+                    IconButton(
+                        icon: const Icon(Icons.equalizer),
+                        onPressed: equalizerSheet),
+                    IconButton(
+                        icon: const Icon(Icons.queue_music),
+                        onPressed: queueSheet),
+                    PopupMenuButton<int>(
+                      icon: const Icon(Icons.bedtime_outlined),
+                      onSelected: (m) {
+                        handler.sleepAfter(m);
+                        toast(m == 0 ? 'Timer off' : 'Stops in $m min');
+                      },
+                      itemBuilder: (_) => [
+                        for (final m in [0, 15, 30, 60])
+                          PopupMenuItem(
+                              value: m, child: Text(m == 0 ? 'Off' : '$m min'))
+                      ],
                     ),
                     IconButton(
                         icon: const Icon(Icons.playlist_add),

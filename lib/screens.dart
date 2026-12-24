@@ -6,17 +6,21 @@ import 'data.dart';
 
 String time(int s) => '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 
-Widget art(Song s, double size) => ClipRRect(
-      borderRadius: BorderRadius.circular(10),
-      child: Image.network('https://i.ytimg.com/vi/${s.id}/mqdefault.jpg',
-          cacheHeight: (size * 3).round(),
-          gaplessPlayback: true,
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) =>
-              Icon(Icons.music_note, size: size)),
-    );
+Widget art(Song s, double size) {
+  Widget img(String name, Widget Function() fallback) => Image.network(
+        'https://i.ytimg.com/vi/${s.id}/$name.jpg',
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        cacheHeight: (size * 3).round(),
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, __, ___) => fallback(),
+      );
+  Widget small() => img('mqdefault', () => Icon(Icons.music_note, size: size));
+  return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: size >= 150 ? img('maxresdefault', small) : small());
+}
 
 Widget tile(List<Song> list, int i) {
   final s = list[i];
@@ -37,6 +41,56 @@ final sections = {
   'Sinhala Melody': 'Sinhala Melody songs',
 };
 
+Future<List<Song>> section(String name, String q) async {
+  for (final query in [q, '$q official video', 'Sinhala new song official']) {
+    try {
+      final l = await search(query).timeout(const Duration(seconds: 12));
+      if (l.isNotEmpty) {
+        save('home:$name', l);
+        return l;
+      }
+    } catch (_) {}
+  }
+  return songs('home:$name');
+}
+
+Widget header() {
+  final h = DateTime.now().hour;
+  final recent = songs('recent').take(6).toList();
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('Good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}',
+          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 12),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        for (var i = 0; i < recent.length; i++)
+          FractionallySizedBox(
+            widthFactor: 0.48,
+            child: Material(
+              color: const Color(0xFF2A2A2A),
+              borderRadius: BorderRadius.circular(6),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => handler.playList(recent, i),
+                child: Row(children: [
+                  art(recent[i], 52),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: Text(recent[i].title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.bold))),
+                ]),
+              ),
+            ),
+          ),
+      ]),
+    ]),
+  );
+}
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
   @override
@@ -44,12 +98,12 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeState extends State<HomeScreen> {
-  final data = {for (final e in sections.entries) e.key: search(e.value)};
+  final data = {for (final e in sections.entries) e.key: section(e.key, e.value)};
 
   Future<void> reload() async {
     setState(() {
       for (final e in sections.entries) {
-        data[e.key] = search(e.value);
+        data[e.key] = section(e.key, e.value);
       }
     });
   }
@@ -58,6 +112,9 @@ class _HomeState extends State<HomeScreen> {
   Widget build(BuildContext context) => RefreshIndicator(
         onRefresh: reload,
         child: ListView(children: [
+          ValueListenableBuilder(
+              valueListenable: box.listenable(keys: ['recent']),
+              builder: (_, __, ___) => header()),
           for (final name in sections.keys) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
@@ -78,7 +135,7 @@ class _HomeState extends State<HomeScreen> {
                     return Center(
                         child: TextButton(
                             onPressed: () => setState(() {
-                                  data[name] = search(sections[name]!);
+                                  data[name] = section(name, sections[name]!);
                                 }),
                             child: const Text('Could not load. Retry')));
                   }

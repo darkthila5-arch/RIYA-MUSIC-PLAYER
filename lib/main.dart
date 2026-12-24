@@ -5,8 +5,8 @@ import 'audio.dart';
 import 'player.dart';
 import 'screens.dart';
 
-const accent = Color(0xFFE5383B);
-const bg = Color(0xFF030303);
+const accent = Color(0xFF1DB954);
+const bg = Color(0xFF121212);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
