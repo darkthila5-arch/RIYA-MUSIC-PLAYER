@@ -61,6 +61,15 @@ jobs:
                        'tools:keep="@drawable/*" />\n')
           PY
 
+      - name: Fixed signing key
+        env:
+          KEY: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEY" ]; then
+            mkdir -p ~/.android
+            echo "$KEY" | base64 -d > ~/.android/debug.keystore
+          fi
+
       - run: flutter pub get
       - run: flutter build apk --release
       - run: cp build/app/outputs/flutter-apk/app-release.apk RioPlayer.apk
