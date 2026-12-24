@@ -4,6 +4,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:just_audio/just_audio.dart';
 import 'audio.dart';
 import 'data.dart';
+import 'effects.dart';
 import 'extras.dart';
 import 'main.dart';
 import 'screens.dart';
@@ -114,6 +115,7 @@ class _PlayerState extends State<PlayerScreen> {
 
   void equalizerSheet() => showModalBottomSheet(
         context: context,
+        isScrollControlled: true,
         builder: (_) => FutureBuilder(
           future: equalizer.parameters,
           builder: (_, snap) {
@@ -134,8 +136,10 @@ class _PlayerState extends State<PlayerScreen> {
               }
 
               return SafeArea(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                child: SingleChildScrollView(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
                   const SizedBox(height: 12),
+                  const EffectsRow(),
                   Wrap(spacing: 8, children: [
                     for (final e in <String, List<double>>{
                       'Flat': [0, 0, 0, 0, 0],
@@ -166,7 +170,7 @@ class _PlayerState extends State<PlayerScreen> {
                         ),
                       ),
                     ]),
-                ]),
+                ])),
               );
             });
           },

@@ -1,6 +1,8 @@
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.media.audiofx.BassBoost
+import android.media.audiofx.PresetReverb
 import android.media.audiofx.Visualizer
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -10,10 +12,38 @@ class MainActivity : AudioServiceActivity() {
     private var vis: Visualizer? = null
     private var channel: MethodChannel? = null
     private var session = 0
+    private var bass: BassBoost? = null
+    private var reverb: PresetReverb? = null
+
+    private fun effects(id: Int, useReverb: Boolean, useBass: Boolean) {
+        bass?.release()
+        reverb?.release()
+        bass = null
+        reverb = null
+        if (useBass) bass = BassBoost(0, id).apply {
+            setStrength(900)
+            enabled = true
+        }
+        if (useReverb) reverb = PresetReverb(0, id).apply {
+            preset = PresetReverb.PRESET_LARGEHALL
+            enabled = true
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rio/vis")
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rio/fx")
+            .setMethodCallHandler { call, result ->
+                try {
+                    effects(call.argument<Int>("session") ?: 0,
+                        call.argument<Boolean>("reverb") == true,
+                        call.argument<Boolean>("bass") == true)
+                    result.success(null)
+                } catch (e: Exception) {
+                    result.error("fx", e.message, null)
+                }
+            }
         channel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "start" -> {

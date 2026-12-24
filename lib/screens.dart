@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -35,26 +36,47 @@ Widget tile(List<Song> list, int i, [String? key]) {
   ));
 }
 
-final sections = {
-  'Trending Now': 'Sri Lanka trending songs',
-  'New Releases': 'New Sinhala Songs ${DateTime.now().year}',
-  'Top Hits': 'Top Hits Sinhala',
-  'Charts': 'Sri Lanka music charts',
-  'Sinhala Rap': 'Sinhala Rap songs',
-  'Sinhala Melody': 'Sinhala Melody songs',
+const countries = {
+  'LK': ('Sri Lanka', ['Sinhala', 'Sinhala Rap', 'Sinhala Melody', 'Tamil']),
+  'IN': ('India', ['Hindi', 'Tamil', 'Punjabi', 'Telugu']),
+  'US': ('United States', ['Pop', 'Hip Hop', 'R&B', 'Country']),
+  'GB': ('United Kingdom', ['UK Pop', 'UK Rap', 'Indie', 'Dance']),
+  'KR': ('Korea', ['K-Pop', 'K-Ballad', 'K-HipHop', 'K-Drama OST']),
+  'JP': ('Japan', ['J-Pop', 'Anime', 'J-Rock', 'City Pop']),
 };
 
+/// Chosen country, else the phone's region (US is a common default, so LK).
+String get country {
+  final saved = box.get('country') as String?;
+  if (saved != null) return saved;
+  final phone = PlatformDispatcher.instance.locale.countryCode;
+  return phone != 'US' && countries.containsKey(phone) ? phone! : 'LK';
+}
+
+Map<String, String> get sections {
+  final (name, kinds) = countries[country]!;
+  final now = DateTime.now();
+  final recent = songs('recent');
+  return {
+    if (recent.isNotEmpty) 'For You': '${recent.first.artist} songs',
+    'Trending Now': '$name trending songs today',
+    'New Releases': 'new ${kinds.first} songs ${now.year}',
+    'Top Hits': 'top ${kinds.first} hits',
+    for (final k in kinds) k: '$k songs ${now.year}',
+  };
+}
+
 Future<List<Song>> section(String name, String q) async {
-  for (final query in [q, '$q official video', 'Sinhala new song official']) {
+  for (final query in [q, '$q official video', '${countries[country]!.$1} new songs']) {
     try {
       final l = await search(query).timeout(const Duration(seconds: 12));
       if (l.isNotEmpty) {
-        save('home:$name', l);
+        save('home:$country:$name', l);
         return l;
       }
     } catch (_) {}
   }
-  return songs('home:$name');
+  return songs('home:$country:$name');
 }
 
 Widget header() {
@@ -100,14 +122,43 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeState();
 }
 
-class _HomeState extends State<HomeScreen> {
-  final data = {for (final e in sections.entries) e.key: section(e.key, e.value)};
+class _HomeState extends State<HomeScreen> with WidgetsBindingObserver {
+  var queries = sections;
+  late var data = load();
+  DateTime loaded = DateTime.now();
+  Timer? auto;
+
+  Map<String, Future<List<Song>>> load() =>
+      {for (final e in queries.entries) e.key: section(e.key, e.value)};
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    auto = Timer.periodic(const Duration(hours: 3), (_) => reload());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        DateTime.now().difference(loaded).inHours >= 1) {
+      reload();
+    }
+  }
+
+  @override
+  void dispose() {
+    auto?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   Future<void> reload() async {
+    if (!mounted) return;
     setState(() {
-      for (final e in sections.entries) {
-        data[e.key] = section(e.key, e.value);
-      }
+      queries = sections;
+      data = load();
+      loaded = DateTime.now();
     });
   }
 
@@ -118,7 +169,24 @@ class _HomeState extends State<HomeScreen> {
           ValueListenableBuilder(
               valueListenable: box.listenable(keys: ['recent']),
               builder: (_, __, ___) => header()),
-          for (final name in sections.keys) ...[
+          Align(
+            alignment: Alignment.centerRight,
+            child: PopupMenuButton<String>(
+              onSelected: (c) {
+                box.put('country', c);
+                reload();
+              },
+              itemBuilder: (_) => [
+                for (final e in countries.entries)
+                  PopupMenuItem(value: e.key, child: Text(e.value.$1))
+              ],
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text('${countries[country]!.$1}  ▾'),
+              ),
+            ),
+          ),
+          for (final name in queries.keys) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
               child: Text(name,
@@ -138,7 +206,7 @@ class _HomeState extends State<HomeScreen> {
                     return Center(
                         child: TextButton(
                             onPressed: () => setState(() {
-                                  data[name] = section(name, sections[name]!);
+                                  data[name] = section(name, queries[name]!);
                                 }),
                             child: const Text('Could not load. Retry')));
                   }
